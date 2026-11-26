@@ -1061,7 +1061,6 @@ public class WagerService {
                 .toList();
 
         api.setWagerCards(cards);
-        api.setPoints(ThreadLocalRandom.current().nextInt(1000, 2001));
         api.setEnteredEventLounges(enteredLounges != null ? enteredLounges : List.of());
 
         return api;
@@ -1090,6 +1089,7 @@ public class WagerService {
 
         api.setStakeTokens(w.getStakeTokens());
         api.setPayoutTokens(w.getPayoutTokens());
+        api.setPoints(ThreadLocalRandom.current().nextInt(1000, 2001));
         api.setOutcome(w.getOutcome() != null ? w.getOutcome().name() : null);
         api.setIsCelebrity(w.isCelebrity());
         api.setCelebrityLabel(w.getCelebrityLabel());
