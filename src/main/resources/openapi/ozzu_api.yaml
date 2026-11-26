@@ -2239,6 +2239,10 @@ components:
           type: string
           format: date-time
           nullable: true
+        points:
+          type: integer
+          format: int32
+          description: Temporary random points generated per response.
 
 
     WagerCardTypeCreateRequest:

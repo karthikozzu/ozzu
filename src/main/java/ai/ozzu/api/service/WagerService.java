@@ -63,9 +63,11 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import java.util.concurrent.ThreadLocalRandom;
 
 @Service
 public class WagerService {
@@ -171,6 +173,9 @@ public class WagerService {
         // Lock event before any wager write; event LIVE transitions must use this lock too.
         EventEntity event = eventRepo.lockById(eventId)
                 .orElseThrow(() -> new IllegalArgumentException("Invalid event/domain"));
+        if (!Objects.equals(eventId, event.getId())) {
+            throw new IllegalStateException("Locked event does not match requested eventId");
+        }
         if (eventRepo.findByIdAndDomainId(eventId, domainId).isEmpty()) {
             throw new IllegalArgumentException("Invalid event/domain");
         }
@@ -223,6 +228,8 @@ public class WagerService {
                 );
             }
 
+            assertWagerContext(wager, domainId, eventId, userId);
+
             /*
              * Replace cards/bindings but keep same wager.id.
              */
@@ -244,6 +251,7 @@ public class WagerService {
         wager.setUpdatedAt(OffsetDateTime.now());
 
         wager = wagerRepo.saveAndFlush(wager);
+        assertWagerContext(wager, domainId, eventId, userId);
 
         createCardsAndBindings(domainId, eventId, wager, req);
 
@@ -268,6 +276,7 @@ public class WagerService {
 
             wager.setUpdatedAt(OffsetDateTime.now());
             wager = wagerRepo.saveAndFlush(wager);
+            assertWagerContext(wager, domainId, eventId, userId);
 
             linkExistingLoungeEntriesToWager(wager);
             syncWagerNotification(userId, domainId, eventId, wager, event);
@@ -304,6 +313,17 @@ public class WagerService {
                 wager,
                 enteredLoungesByWagerId.getOrDefault(wager.getId(), List.of())
         );
+    }
+
+    static void assertWagerContext(
+            WagerEntity wager, UUID domainId, UUID eventId, UUID userId
+    ) {
+        if (wager == null
+                || !Objects.equals(domainId, wager.getDomainId())
+                || !Objects.equals(eventId, wager.getEventId())
+                || !Objects.equals(userId, wager.getUserId())) {
+            throw new IllegalStateException("Wager event/domain/user does not match create request");
+        }
     }
 
     private void validateCreateRequest(WagerCreateRequest req) {
@@ -483,6 +503,8 @@ public class WagerService {
     String resolveCustomizationStatus(UUID domainId, WagerCreateRequest req) {
         if (req == null || req.getWagerCards() == null
                 || req.getWagerCards().size() != 6) {
+            log.info("wager.customization.incomplete reason=cardCount expected=6 actual={}",
+                    req == null || req.getWagerCards() == null ? 0 : req.getWagerCards().size());
             return CUSTOMIZATION_INCOMPLETE;
         }
 
@@ -511,6 +533,10 @@ public class WagerService {
             }
         }
 
+        if (foundationCount != 1) {
+            log.info("wager.customization.incomplete reason=foundationCount expected=1 actual={}",
+                    foundationCount);
+        }
         return foundationCount == 1 && allCardsComplete
                 ? CUSTOMIZATION_COMPLETE
                 : CUSTOMIZATION_INCOMPLETE;
@@ -548,9 +574,14 @@ public class WagerService {
 
         // All configured bindings are required; there is no optional completion path.
         // No configured bindings (or no picks) must not pass vacuously.
-        return !configuredIds.isEmpty() && pickedIds.containsAll(configuredIds)
-                ? CUSTOMIZATION_COMPLETE
-                : CUSTOMIZATION_INCOMPLETE;
+        Set<UUID> missingIds = new HashSet<>(configuredIds);
+        missingIds.removeAll(pickedIds);
+        if (configuredIds.isEmpty() || !missingIds.isEmpty()) {
+            log.info("wager.card.customization.incomplete domainId={} cardTypeId={} configuredCount={} pickedCount={} missingBindingIds={}",
+                    domainId, card.getWagerCardTypeId(), configuredIds.size(), pickedIds.size(), missingIds);
+            return CUSTOMIZATION_INCOMPLETE;
+        }
+        return CUSTOMIZATION_COMPLETE;
     }
 
     private boolean hasCustomizationPick(WagerCreateCardBindingRequest binding) {
@@ -1030,6 +1061,7 @@ public class WagerService {
                 .toList();
 
         api.setWagerCards(cards);
+        api.setPoints(ThreadLocalRandom.current().nextInt(1000, 2001));
         api.setEnteredEventLounges(enteredLounges != null ? enteredLounges : List.of());
 
         return api;
