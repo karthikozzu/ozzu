@@ -49,13 +49,19 @@ public class EventStatusService {
             EventStatus newStatus,
             UUID actorUserId
     ) {
-        EventEntity event = eventRepo.findByIdAndDomain_Id(eventId, domainId)
+        EventEntity event = eventRepo.lockById(eventId)
+                .filter(e -> e.getDomain() != null && domainId.equals(e.getDomain().getId()))
                 .orElseThrow(() -> new EntityNotFoundException("Event not found"));
 
         EventStatus oldStatus = event.getStatus();
 
         if (oldStatus == newStatus) {
-            return buildResponse(event, oldStatus, 0, 0, 0);
+            // Retry unfinished work, including rows normalized by the migration.
+            int settled = newStatus == EventStatus.COMPLETED
+                    ? wagerSettlementService.settleEvent(eventId, actorUserId) : 0;
+            int canceled = newStatus == EventStatus.CANCELED
+                    ? voidOpenWagers(eventId, actorUserId) : 0;
+            return buildResponse(event, oldStatus, 0, settled, canceled);
         }
 
         if (!EventStatus.canTransition(oldStatus, newStatus)) {
@@ -64,78 +70,30 @@ public class EventStatusService {
             );
         }
 
-        int lockedWagersCount = 0;
         int settledWagersCount = 0;
         int canceledWagersCount = 0;
 
+        // Same event write lock used by create/cancel/discard/lounge sync.
+        // Non-SCHEDULED event status prevents user edits; no wager LOCKED write.
         event.setStatus(newStatus);
-
-        if (newStatus == EventStatus.LIVE) {
-            event.setCanceled(false);
-            event.setCompleted(false);
-
-            lockedWagersCount = lockPlacedWagers(eventId, actorUserId);
-        }
+        event.setCanceled(newStatus == EventStatus.CANCELED);
+        event.setCompleted(newStatus == EventStatus.COMPLETED);
+        EventEntity saved = eventRepo.saveAndFlush(event);
 
         if (newStatus == EventStatus.COMPLETED) {
-            event.setCanceled(false);
-            event.setCompleted(true);
-
             settledWagersCount = wagerSettlementService.settleEvent(eventId, actorUserId);
         }
-
         if (newStatus == EventStatus.CANCELED) {
-            event.setCanceled(true);
-            event.setCompleted(false);
-
             canceledWagersCount = voidOpenWagers(eventId, actorUserId);
         }
-
-        EventEntity saved = eventRepo.saveAndFlush(event);
 
         return buildResponse(
                 saved,
                 oldStatus,
-                lockedWagersCount,
+                0, // Compatibility field: no wagers transition to LOCKED.
                 settledWagersCount,
                 canceledWagersCount
         );
-    }
-
-    private int lockPlacedWagers(UUID eventId, UUID actorUserId) {
-        List<WagerEntity> wagers =
-                wagerRepo.lockByEventIdAndStatus(eventId, WagerStatus.PLACED);
-
-        int count = 0;
-
-        for (WagerEntity wager : wagers) {
-            WagerStatus oldStatus = wager.getStatus();
-
-            if (!WagerStatus.canTransition(oldStatus, WagerStatus.LOCKED)) {
-                continue;
-            }
-
-            wager.setStatus(WagerStatus.LOCKED);
-            wager.setUpdatedAt(OffsetDateTime.now());
-
-            wagerStateEventRepo.save(
-                    WagerStateEventEntity.of(
-                            wager,
-                            oldStatus,
-                            WagerStatus.LOCKED,
-                            actorUserId,
-                            "event_started",
-                            Map.of(
-                                    "eventId", eventId.toString(),
-                                    "source", "event_status_service"
-                            )
-                    )
-            );
-
-            count++;
-        }
-
-        return count;
     }
 
     private int voidOpenWagers(UUID eventId, UUID actorUserId) {
@@ -143,7 +101,6 @@ public class EventStatusService {
 
         count += cancelWagersByStatus(eventId, WagerStatus.CREATED, actorUserId);
         count += cancelWagersByStatus(eventId, WagerStatus.PLACED, actorUserId);
-        count += cancelWagersByStatus(eventId, WagerStatus.LOCKED, actorUserId);
 
         return count;
     }
@@ -185,7 +142,8 @@ public class EventStatusService {
                     )
             );
 
-            if (wager.getStakeTokens() > 0) {
+            // CREATED drafts were not debited. Refund only placed wagers.
+            if (oldStatus == WagerStatus.PLACED && wager.getStakeTokens() > 0) {
                 tokenLedgerService.creditRefundOnce(
                         wager.getUserId(),
                         wager.getDomainId(),

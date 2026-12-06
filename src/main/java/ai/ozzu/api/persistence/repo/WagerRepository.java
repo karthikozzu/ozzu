@@ -212,7 +212,7 @@ public interface WagerRepository
     // EVENT SUMMARY
     //
     // PLACED count = active PLACED wagers
-    // Total stake = active economic wagers (PLACED / LOCKED)
+    // Total stake = active economic wagers (PLACED; editability comes from event status)
     //
     // SETTLED wagers are excluded from the live pot here.
     // If your completed-event view needs historical pot totals,
@@ -259,10 +259,7 @@ public interface WagerRepository
         return computeSummaryForEventWithStatuses(
                 eventId,
                 placed,
-                List.of(
-                        WagerStatus.PLACED,
-                        WagerStatus.LOCKED
-                )
+                List.of(WagerStatus.PLACED)
         );
     }
 
@@ -295,10 +292,7 @@ public interface WagerRepository
 
         return countUsersBulkRowsWithStatuses(
                 eventIds,
-                List.of(
-                        WagerStatus.PLACED,
-                        WagerStatus.LOCKED
-                )
+                List.of(WagerStatus.PLACED)
         );
     }
 
@@ -329,10 +323,7 @@ public interface WagerRepository
 
         return sumPotBulkRowsWithStatuses(
                 eventIds,
-                List.of(
-                        WagerStatus.PLACED,
-                        WagerStatus.LOCKED
-                )
+                List.of(WagerStatus.PLACED)
         );
     }
 

@@ -219,12 +219,9 @@ public class WagerService {
 
             // A PLACED wager has already been charged. Do not mutate its
             // stake/cards without a dedicated atomic stake-adjustment flow.
-            if (wager.getStatus() == WagerStatus.PLACED
-                    || wager.getStatus() == WagerStatus.LOCKED
-                    || wager.getStatus() == WagerStatus.CANCELED
-                    || wager.getStatus() == WagerStatus.SETTLED) {
+            if (wager.getStatus() != WagerStatus.CREATED) {
                 throw new BadRequestException(
-                        "Wager cannot be modified after it is locked or settled. Current status: " + wager.getStatus()
+                        "Only a CREATED wager can be modified. Current status: " + wager.getStatus()
                 );
             }
 
@@ -1616,11 +1613,12 @@ public class WagerService {
             );
         }
 
-        if (wager.getStatus() == WagerStatus.LOCKED
-                || wager.getStatus() == WagerStatus.SETTLED) {
+        if (wager.getStatus() != WagerStatus.CREATED
+                && wager.getStatus() != WagerStatus.PLACED
+                && wager.getStatus() != WagerStatus.CANCELED) {
             throw new ResponseStatusException(
                     HttpStatus.CONFLICT,
-                    "Locked or settled wagers cannot be deleted"
+                    "Wager status does not allow deletion"
             );
         }
 
@@ -1675,8 +1673,8 @@ public class WagerService {
             );
         }
 
-        if (wager.getStatus() == WagerStatus.LOCKED
-                || wager.getStatus() == WagerStatus.SETTLED
+        if ((wager.getStatus() != WagerStatus.CREATED
+                && wager.getStatus() != WagerStatus.PLACED)
                 || !WagerStatus.canTransition(wager.getStatus(), WagerStatus.CANCELED)) {
             throw new ResponseStatusException(
                     HttpStatus.CONFLICT,

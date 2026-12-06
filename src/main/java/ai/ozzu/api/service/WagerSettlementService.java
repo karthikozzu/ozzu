@@ -1,6 +1,9 @@
 package ai.ozzu.api.service;
 
 import ai.ozzu.api.persistence.entity.EventScoreEntity;
+import ai.ozzu.api.persistence.entity.EventEntity;
+import ai.ozzu.api.persistence.enums.EventStatus;
+import ai.ozzu.api.persistence.repo.EventRepository;
 import ai.ozzu.api.persistence.entity.WagerCardBindingEntity;
 import ai.ozzu.api.persistence.entity.WagerCardEntity;
 import ai.ozzu.api.persistence.entity.WagerEntity;
@@ -30,6 +33,7 @@ public class WagerSettlementService {
 
     private static final String CUSTOMIZATION_COMPLETE = "COMPLETE";
 
+    private final EventRepository eventRepo;
     private final WagerRepository wagerRepo;
     private final WagerCardRepository wagerCardRepo;
     private final WagerCardBindingRepository wagerCardBindingRepo;
@@ -39,6 +43,7 @@ public class WagerSettlementService {
     private final TokenLedgerService tokenLedgerService;
 
     public WagerSettlementService(
+            EventRepository eventRepo,
             WagerRepository wagerRepo,
             WagerCardRepository wagerCardRepo,
             WagerCardBindingRepository wagerCardBindingRepo,
@@ -47,6 +52,7 @@ public class WagerSettlementService {
             ObjectMapper objectMapper,
             TokenLedgerService tokenLedgerService
     ) {
+        this.eventRepo = eventRepo;
         this.wagerRepo = wagerRepo;
         this.wagerCardRepo = wagerCardRepo;
         this.wagerCardBindingRepo = wagerCardBindingRepo;
@@ -58,20 +64,28 @@ public class WagerSettlementService {
 
     @Transactional
     public int settleEvent(UUID eventId, UUID actorUserId) {
+        EventEntity event = eventRepo.lockById(eventId)
+                .orElseThrow(() -> new EntityNotFoundException("Event not found: " + eventId));
+        if (event.getStatus() != EventStatus.COMPLETED) {
+            throw new IllegalStateException("Wagers can be settled only for a COMPLETED event");
+        }
+
+        List<WagerEntity> placedWagers =
+                wagerRepo.lockByEventIdAndStatus(eventId, WagerStatus.PLACED);
+        if (placedWagers.isEmpty()) {
+            return 0;
+        }
+
         EventScoreEntity finalScore = eventScoreRepo
                 .findTopByEvent_IdOrderByCreatedAtDesc(eventId)
                 .orElseThrow(() -> new EntityNotFoundException(
                         "Final score not found for eventId " + eventId
                 ));
-
         JsonNode scoreJson = objectMapper.valueToTree(finalScore.getScoreJson());
-
-        List<WagerEntity> lockedWagers =
-                wagerRepo.lockByEventIdAndStatus(eventId, WagerStatus.LOCKED);
 
         int settledCount = 0;
 
-        for (WagerEntity wager : lockedWagers) {
+        for (WagerEntity wager : placedWagers) {
             if (!CUSTOMIZATION_COMPLETE.equalsIgnoreCase(wager.getCustomizationStatus())) {
                 continue;
             }
