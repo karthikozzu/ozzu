@@ -18,7 +18,7 @@ public enum WagerStatus {
         }
         return switch (oldStatus) {
             case CREATED -> newStatus == PLACED || newStatus == CANCELED;
-            case PLACED -> newStatus == SETTLED || newStatus == CANCELED;
+            case PLACED -> newStatus == CREATED || newStatus == SETTLED || newStatus == CANCELED;
             case LOCKED -> false; // Normalize legacy operational rows in the SQL migration.
             case SETTLED, CANCELED -> false;
         };

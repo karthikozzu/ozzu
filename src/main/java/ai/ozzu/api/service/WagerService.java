@@ -91,6 +91,7 @@ public class WagerService {
     private final UserRepository userRepo;
     private final DomainRepository domainRepo;
     private final TokenLedgerService tokenLedgerService;
+    private final WagerEditAuditService wagerEditAuditService;
 
     private final TokenLedgerRepository tokenLedgerRepository;
     private final ObjectMapper objectMapper;
@@ -113,6 +114,7 @@ public class WagerService {
             UserRepository userRepo,
             DomainRepository domainRepo,
             TokenLedgerService tokenLedgerService,
+            WagerEditAuditService wagerEditAuditService,
             ObjectMapper objectMapper,
             WagerInLoungeRepository wagerInLoungeRepo,
             LoungeEntryRepository loungeEntryRepository,
@@ -132,6 +134,7 @@ public class WagerService {
         this.userRepo = userRepo;
         this.domainRepo = domainRepo;
         this.tokenLedgerService = tokenLedgerService;
+        this.wagerEditAuditService = wagerEditAuditService;
         this.objectMapper = objectMapper;
         this.wagerInLoungeRepo = wagerInLoungeRepo;
         this.loungeEntryRepository = loungeEntryRepository;
@@ -205,6 +208,16 @@ public class WagerService {
                 .orElseGet(WagerEntity::new);
 
         boolean existingWager = wager.getId() != null;
+        WagerStatus previousStatus = existingWager ? wager.getStatus() : null;
+        UUID replacementOf = null;
+        String beforeSnapshot = null;
+        if (!existingWager) {
+            replacementOf = wagerRepo
+                    .findByUserIdAndEventIdAndStatusAndDeletedFalseOrderByUpdatedAtDesc(
+                            userId, eventId, WagerStatus.CANCELED, PageRequest.of(0, 1))
+                    .stream().map(WagerEntity::getId).findFirst().orElse(null);
+        }
+
 
         if (existingWager) {
             log.info(
@@ -217,15 +230,18 @@ public class WagerService {
                     wager.getCustomizationStatus()
             );
 
-            // A PLACED wager has already been charged. Do not mutate its
-            // stake/cards without a dedicated atomic stake-adjustment flow.
-            if (wager.getStatus() != WagerStatus.CREATED) {
+            if (wager.getStatus() != WagerStatus.CREATED
+                    && wager.getStatus() != WagerStatus.PLACED) {
                 throw new BadRequestException(
-                        "Only a CREATED wager can be modified. Current status: " + wager.getStatus()
+                        "Only CREATED or PLACED wagers can be edited. Current status: " + wager.getStatus()
                 );
             }
 
             assertWagerContext(wager, domainId, eventId, userId);
+            if (wagerRepo.findAllByWagerId(wager.getId()).size() != 1) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "Ambiguous wager ID");
+            }
+            beforeSnapshot = wagerEditAuditService.snapshot(eventId, wager.getId());
 
             /*
              * Replace cards/bindings but keep same wager.id.
@@ -244,7 +260,18 @@ public class WagerService {
         wager.setStakeTokens(stake);
         wager.setStatus(WagerStatus.CREATED);
         wager.setCustomizationStatus(customizationStatus);
-        wager.setInternalProperties(mapToJsonString(req.getInternalProperties()));
+        Map<String, Object> properties = new HashMap<>(
+                req.getInternalProperties() != null ? req.getInternalProperties() : Map.of());
+        properties.remove("replacesWagerId");
+        if (existingWager) {
+            Object originalReference = jsonStringToMap(wager.getInternalProperties()).get("replacesWagerId");
+            if (originalReference != null) {
+                properties.put("replacesWagerId", originalReference);
+            }
+        } else if (replacementOf != null) {
+            properties.put("replacesWagerId", replacementOf.toString());
+        }
+        wager.setInternalProperties(mapToJsonString(properties));
         wager.setUpdatedAt(OffsetDateTime.now());
 
         wager = wagerRepo.saveAndFlush(wager);
@@ -253,10 +280,9 @@ public class WagerService {
         createCardsAndBindings(domainId, eventId, wager, req);
 
         try {
+            tokenLedgerService.reconcileStakeTo(userId, domainId, eventId, wager.getId(),
+                    CUSTOMIZATION_COMPLETE.equals(customizationStatus) ? stake : 0);
             if (CUSTOMIZATION_COMPLETE.equals(customizationStatus)) {
-                // Stable per-wager debit key, independent of client retries.
-                tokenLedgerService.debitStakeOnce(user, domain, event, wager, stake,
-                        "WAGER_STAKE:" + wager.getEventId() + ":" + wager.getId());
 
                 WagerStatus oldStatus = wager.getStatus();
 
@@ -275,6 +301,11 @@ public class WagerService {
             wager = wagerRepo.saveAndFlush(wager);
             assertWagerContext(wager, domainId, eventId, userId);
 
+            wagerCardRepo.flush();
+            wagerCardBindingRepo.flush();
+            wagerEditAuditService.record(userId, wager, previousStatus, beforeSnapshot,
+                    existingWager ? "wager_edited" : replacementOf != null ? "canceled_wager_replaced" : "wager_created",
+                    replacementOf);
             linkExistingLoungeEntriesToWager(wager);
             syncWagerNotification(userId, domainId, eventId, wager, event);
             log.info(
@@ -1537,53 +1568,10 @@ public class WagerService {
     }
 
     private void refundOutstandingStake(WagerEntity wager) {
-
-        if (wager.getStatus() != WagerStatus.PLACED) {
-            return;
+        if (wager.getStatus() == WagerStatus.PLACED) {
+            tokenLedgerService.reconcileStakeTo(wager.getUserId(), wager.getDomainId(),
+                    wager.getEventId(), wager.getId(), 0);
         }
-
-        long net = tokenLedgerRepository.getNetStakeDebits(
-                wager.getEventId(),
-                wager.getId(),
-                List.of(
-                        TokenTxnType.WAGER_STAKE_DEBIT,
-                        TokenTxnType.WAGER_REFUND_CREDIT
-                )
-        );
-
-        if (net > 0) {
-            throw new ResponseStatusException(
-                    HttpStatus.CONFLICT,
-                    "Invalid wager stake ledger balance"
-            );
-        }
-
-        if (net == 0) {
-            return;
-        }
-
-        long refundable = Math.negateExact(net);
-
-        if (refundable > Integer.MAX_VALUE) {
-            throw new ResponseStatusException(
-                    HttpStatus.CONFLICT,
-                    "Refund amount exceeds supported limit"
-            );
-        }
-
-        String refundKey = "WAGER_REFUND:"
-                + wager.getEventId()
-                + ":"
-                + wager.getId();
-
-        tokenLedgerService.creditRefundOnce(
-                wager.getUserId(),
-                wager.getDomainId(),
-                wager.getEventId(),
-                wager.getId(),
-                (int) refundable,
-                refundKey
-        );
     }
 
     @Transactional
@@ -1622,6 +1610,8 @@ public class WagerService {
             );
         }
 
+        String beforeSnapshot = wagerEditAuditService.snapshot(wager.getEventId(), wager.getId());
+        WagerStatus previousStatus = wager.getStatus();
         refundOutstandingStake(wager);
 
         OffsetDateTime now = OffsetDateTime.now();
@@ -1631,6 +1621,8 @@ public class WagerService {
         wager.setUpdatedAt(now);
 
         wagerRepo.saveAndFlush(wager);
+        wagerEditAuditService.record(userId, wager, previousStatus, beforeSnapshot, "wager_discarded", null);
+        userNotificationService.dismissIncompleteWagerNotification(userId, wager.getId());
 
         log.info(
                 "wager.discard.success wagerId={} userId={} eventId={}",
@@ -1682,6 +1674,8 @@ public class WagerService {
             );
         }
 
+        String beforeSnapshot = wagerEditAuditService.snapshot(wager.getEventId(), wager.getId());
+        WagerStatus previousStatus = wager.getStatus();
         refundOutstandingStake(wager);
 
         OffsetDateTime now = OffsetDateTime.now();
@@ -1691,6 +1685,8 @@ public class WagerService {
         wager.setUpdatedAt(now);
 
         wager = wagerRepo.saveAndFlush(wager);
+        wagerEditAuditService.record(userId, wager, previousStatus, beforeSnapshot, "wager_canceled", null);
+        userNotificationService.dismissIncompleteWagerNotification(userId, wager.getId());
 
         log.info(
                 "wager.cancel.success wagerId={} userId={} eventId={}",

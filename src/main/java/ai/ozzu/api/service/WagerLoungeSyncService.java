@@ -48,7 +48,20 @@ public class WagerLoungeSyncService {
 
     @Transactional
     public void sync(UUID wagerId, Set<UUID> eventLoungeIds) {
-        if (wagerId == null || eventLoungeIds == null || eventLoungeIds.contains(null)) {
+        changeSelections(wagerId, eventLoungeIds, false);
+    }
+
+    /** Adds one selection without removing the user's other event lounges. */
+    @Transactional
+    public void join(UUID wagerId, UUID eventLoungeId) {
+        if (eventLoungeId == null) {
+            throw error(HttpStatus.BAD_REQUEST, "eventLoungeId is required");
+        }
+        changeSelections(wagerId, Set.of(eventLoungeId), true);
+    }
+
+    private void changeSelections(UUID wagerId, Set<UUID> eventLoungeIds, boolean additive) {
+        if (wagerId == null || eventLoungeIds == null || eventLoungeIds.stream().anyMatch(Objects::isNull)) {
             throw error(HttpStatus.BAD_REQUEST,
                     "wagerId and eventLoungeIds are required; null lounge IDs are not allowed");
         }
@@ -157,6 +170,9 @@ public class WagerLoungeSyncService {
         Set<UUID> toExit = new HashSet<>(existingLinks);
         toExit.addAll(activeMemberships);
         toExit.removeAll(requested);
+        if (additive) {
+            toExit.clear(); // POST joins one lounge and preserves existing selections.
+        }
 
         // Exit deselected lounges: unlink this wager, and end the user's
         // membership only if no other non-deleted wager remains linked.
@@ -183,6 +199,7 @@ public class WagerLoungeSyncService {
                           WHERE wil.event_lounge_id = le.event_lounge_id
                             AND w.user_id = le.user_id
                             AND w.is_deleted = false
+                            AND w.status <> 'CANCELED'
                       )
                     """, userId, eventLoungeId);
         }

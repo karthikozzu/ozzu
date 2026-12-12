@@ -1761,3 +1761,37 @@ ALTER TABLE wagers
 CREATE UNIQUE INDEX uq_wagers_active_user_event
     ON wagers (event_id, user_id)
     WHERE is_deleted = FALSE;
+
+
+    -- Apply with stage writers stopped, together with the updated services.
+    -- Use this targeted migration; do not rerun the full schema script.
+    BEGIN;
+    SET LOCAL lock_timeout = '10s';
+    LOCK TABLE events IN ACCESS EXCLUSIVE MODE;
+    LOCK TABLE wagers IN ACCESS EXCLUSIVE MODE;
+
+    DO $$
+    BEGIN
+        IF EXISTS (
+            SELECT 1 FROM wagers
+            WHERE is_deleted = false AND status <> 'CANCELED'::wager_status
+            GROUP BY event_id, user_id HAVING count(*) > 1
+        ) THEN
+            RAISE EXCEPTION 'Multiple current wagers exist for a user/event; resolve before migration';
+        END IF;
+    END $$;
+
+    -- These are the restrictive rules in the schema supplied in this conversation.
+    ALTER TABLE wagers DROP CONSTRAINT IF EXISTS uk_wagers_user_event;
+    DROP INDEX IF EXISTS ux_wagers_user_event;
+    DROP INDEX IF EXISTS uq_wagers_active_user_event;
+
+    CREATE UNIQUE INDEX IF NOT EXISTS uq_wagers_current_user_event
+        ON wagers(event_id, user_id)
+        WHERE is_deleted = false AND status <> 'CANCELED'::wager_status;
+
+    COMMIT;
+
+    -- Must show the new predicate. Preserve pk_wagers and other unrelated indexes.
+    SELECT indexname, indexdef FROM pg_indexes
+    WHERE schemaname = current_schema() AND tablename = 'wagers';

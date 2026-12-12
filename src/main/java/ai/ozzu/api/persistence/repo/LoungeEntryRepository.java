@@ -21,4 +21,9 @@ public interface LoungeEntryRepository extends JpaRepository<LoungeEntryEntity, 
           UUID userId,
           UUID eventId
   );
+
+  List<LoungeEntryEntity> findAllByEventLounge_IdAndLeftAtIsNull(UUID eventLoungeId);
+
+  List<LoungeEntryEntity> findAllByEventLounge_IdAndUser_IdAndLeftAtIsNull(
+          UUID eventLoungeId, UUID userId);
 }

@@ -76,15 +76,31 @@ public interface WagerRepository
     // Only non-deleted wagers participate in active uniqueness.
     // ============================================================
 
+    @Query("""
+            SELECT w FROM WagerEntity w
+            WHERE w.userId = :userId AND w.eventId = :eventId
+              AND w.deleted = false
+              AND w.status <> ai.ozzu.api.persistence.enums.WagerStatus.CANCELED
+            """)
     Optional<WagerEntity> findByUserIdAndEventIdAndDeletedFalse(
-            UUID userId,
-            UUID eventId
+            @Param("userId") UUID userId,
+            @Param("eventId") UUID eventId
     );
 
+    @Query("""
+            SELECT CASE WHEN COUNT(w) > 0 THEN true ELSE false END
+            FROM WagerEntity w
+            WHERE w.userId = :userId AND w.eventId = :eventId
+              AND w.deleted = false
+              AND w.status <> ai.ozzu.api.persistence.enums.WagerStatus.CANCELED
+            """)
     boolean existsByUserIdAndEventIdAndDeletedFalse(
-            UUID userId,
-            UUID eventId
+            @Param("userId") UUID userId,
+            @Param("eventId") UUID eventId
     );
+
+    List<WagerEntity> findByUserIdAndEventIdAndStatusAndDeletedFalseOrderByUpdatedAtDesc(
+            UUID userId, UUID eventId, WagerStatus status, Pageable pageable);
 
     // ============================================================
     // LOOKUP BY WAGER UUID

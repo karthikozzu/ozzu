@@ -36,23 +36,22 @@ public class LoungeEntryService {
 
     private final EventLoungeRepository eventLoungeRepository;
     private final LoungeEntryRepository loungeEntryRepository;
-
-    private final UserRepository userRepository;
     private final WagerRepository wagerRepository;
     private final WagerInLoungeRepository wagerInLoungeRepository;
+    private final WagerLoungeSyncService loungeSyncService;
 
     public LoungeEntryService(
             EventLoungeRepository eventLoungeRepository,
             LoungeEntryRepository loungeEntryRepository,
-            UserRepository userRepository,
             WagerRepository wagerRepository,
-            WagerInLoungeRepository wagerInLoungeRepository
+            WagerInLoungeRepository wagerInLoungeRepository,
+            WagerLoungeSyncService loungeSyncService
     ) {
         this.eventLoungeRepository = eventLoungeRepository;
         this.loungeEntryRepository = loungeEntryRepository;
-        this.userRepository = userRepository;
         this.wagerRepository = wagerRepository;
         this.wagerInLoungeRepository = wagerInLoungeRepository;
+        this.loungeSyncService = loungeSyncService;
     }
 
     @Transactional
@@ -63,88 +62,27 @@ public class LoungeEntryService {
             UUID userId,
             LoungeEntryCreateRequest req
     ) {
-        log.info("loungeEntry.create.start domainId={} eventId={} eventLoungeId={} userId={} wagerIdPresent={}",
-                domainId, eventId, eventLoungeId, userId, (req != null && req.getWagerId() != null));
-
-        UserEntity user = userRepository.findById(userId)
-                .orElseThrow(() -> new EntityNotFoundException("User not found: " + userId));
-
-        EventLoungeEntity eventLounge = eventLoungeRepository
-                .findByIdAndDomain_IdAndEvent_Id(eventLoungeId, domainId, eventId)
-                .orElseThrow(() -> new EntityNotFoundException(
-                        "EventLounge not found for domain/event: " + eventLoungeId
-                ));
-
-        if (!eventLounge.isActive()) {
-            throw new IllegalStateException("Event lounge is not active: " + eventLoungeId);
+        if (req == null || req.getWagerId() == null) {
+            throw new BadRequestException("wagerId is required");
         }
 
-        WagerEntity wager = null;
+        eventLoungeRepository.findByIdAndDomain_IdAndEvent_Id(eventLoungeId, domainId, eventId)
+                .orElseThrow(() -> new EntityNotFoundException("Event lounge not found for domain/event"));
 
-        if (req != null && req.getWagerId() != null) {
-            wager = wagerRepository.findByEventIdAndId(eventId, req.getWagerId())
-                    .orElseThrow(() -> new EntityNotFoundException("Wager not found: " + req.getWagerId()));
-
-            if (wager.getDomainId() == null || !domainId.equals(wager.getDomainId())) {
-                throw new BadRequestException("Wager does not belong to domain: " + domainId);
-            }
-
-            if (wager.getUserId() == null || !userId.equals(wager.getUserId())) {
-                throw new BadRequestException("Wager does not belong to current user");
-            }
+        WagerEntity wager = wagerRepository.findByEventIdAndId(eventId, req.getWagerId())
+                .orElseThrow(() -> new EntityNotFoundException("Wager not found for event"));
+        if (!domainId.equals(wager.getDomainId()) || !userId.equals(wager.getUserId())) {
+            throw new BadRequestException("Wager does not belong to current user/domain");
         }
 
-        LoungeEntryEntity loungeEntry = loungeEntryRepository
+        // Authenticated ownership, event/wager locking, status checks, paid-entry
+        // policy, reactivation and wager linking all use the same implementation.
+        loungeSyncService.join(wager.getId(), eventLoungeId);
+
+        LoungeEntryEntity entry = loungeEntryRepository
                 .findByEventLounge_IdAndUser_Id(eventLoungeId, userId)
-                .orElseGet(() -> {
-                    LoungeEntryEntity e = new LoungeEntryEntity();
-                    e.setEventLounge(eventLounge);
-                    e.setUser(user);
-                    e.setJoinedAt(OffsetDateTime.now());
-
-                    try {
-                        LoungeEntryEntity saved = loungeEntryRepository.save(e);
-                        log.info("loungeEntry.create.success domainId={} eventId={} eventLoungeId={} userId={} loungeEntryId={}",
-                                domainId, eventId, eventLoungeId, userId, saved.getId());
-                        return saved;
-                    } catch (DataIntegrityViolationException dup) {
-                        return loungeEntryRepository
-                                .findByEventLounge_IdAndUser_Id(eventLoungeId, userId)
-                                .orElseThrow(() -> dup);
-                    }
-                });
-
-        if (wager != null) {
-            createWagerInLoungeIfMissing(eventLounge, wager);
-        }
-
-        return toApi(loungeEntry, wager != null ? wager.getId() : null);
-    }
-
-    private void createWagerInLoungeIfMissing(
-            EventLoungeEntity eventLounge,
-            WagerEntity wager
-    ) {
-        wagerInLoungeRepository
-                .findByEventLounge_IdAndWager_Id(eventLounge.getId(), wager.getId())
-                .ifPresentOrElse(
-                        existing -> log.info(
-                                "wagerInLounge.create.idempotentHit eventLoungeId={} wagerId={} wagerInLoungeId={}",
-                                eventLounge.getId(), wager.getId(), existing.getId()
-                        ),
-                        () -> {
-                            WagerInLoungeEntity wil = new WagerInLoungeEntity();
-                            wil.setEventLounge(eventLounge);
-                            wil.setWager(wager);
-                            wil.setCreatedAt(OffsetDateTime.now());
-                            WagerInLoungeEntity saved = wagerInLoungeRepository.save(wil);
-
-                            log.info(
-                                    "wagerInLounge.create.success eventLoungeId={} wagerId={} wagerInLoungeId={}",
-                                    eventLounge.getId(), wager.getId(), saved.getId()
-                            );
-                        }
-                );
+                .orElseThrow(() -> new IllegalStateException("Joined entry was not found"));
+        return toApi(entry, wager.getId());
     }
 
     private LoungeEntry toApi(LoungeEntryEntity e, UUID wagerId) {
@@ -208,13 +146,13 @@ public class LoungeEntryService {
 
         if (userId != null) {
             loungeEntries = loungeEntryRepository
-                    .findAllByEventLounge_IdAndUser_Id(eventLounge.getId(), userId);
+                    .findAllByEventLounge_IdAndUser_IdAndLeftAtIsNull(eventLounge.getId(), userId);
 
             wagerInLounges = wagerInLoungeRepository
                     .findByEventLounge_IdAndWager_UserId(eventLounge.getId(), userId);
         } else {
             loungeEntries = loungeEntryRepository
-                    .findAllByEventLounge_Id(eventLounge.getId());
+                    .findAllByEventLounge_IdAndLeftAtIsNull(eventLounge.getId());
 
             wagerInLounges = wagerInLoungeRepository
                     .findByEventLounge_Id(eventLounge.getId());
@@ -223,7 +161,9 @@ public class LoungeEntryService {
         Map<UUID, UUID> wagerIdByUserId = new LinkedHashMap<>();
 
         for (WagerInLoungeEntity wil : wagerInLounges) {
-            if (wil.getWager() == null) {
+            if (wil.getWager() == null
+                    || wil.getWager().isDeleted()
+                    || wil.getWager().getStatus() == ai.ozzu.api.persistence.enums.WagerStatus.CANCELED) {
                 continue;
             }
 
