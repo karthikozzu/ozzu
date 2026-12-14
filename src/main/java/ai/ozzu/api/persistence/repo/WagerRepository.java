@@ -80,24 +80,35 @@ public interface WagerRepository
             SELECT w FROM WagerEntity w
             WHERE w.userId = :userId AND w.eventId = :eventId
               AND w.deleted = false
-              AND w.status <> ai.ozzu.api.persistence.enums.WagerStatus.CANCELED
+              AND w.status <> :excludedStatus
             """)
-    Optional<WagerEntity> findByUserIdAndEventIdAndDeletedFalse(
+    Optional<WagerEntity> findCurrentByUserAndEvent(
             @Param("userId") UUID userId,
-            @Param("eventId") UUID eventId
+            @Param("eventId") UUID eventId,
+            @Param("excludedStatus") WagerStatus excludedStatus
     );
+
+    default Optional<WagerEntity> findByUserIdAndEventIdAndDeletedFalse(
+            UUID userId, UUID eventId) {
+        return findCurrentByUserAndEvent(userId, eventId, WagerStatus.CANCELED);
+    }
 
     @Query("""
             SELECT CASE WHEN COUNT(w) > 0 THEN true ELSE false END
             FROM WagerEntity w
             WHERE w.userId = :userId AND w.eventId = :eventId
               AND w.deleted = false
-              AND w.status <> ai.ozzu.api.persistence.enums.WagerStatus.CANCELED
+              AND w.status <> :excludedStatus
             """)
-    boolean existsByUserIdAndEventIdAndDeletedFalse(
+    boolean existsCurrentByUserAndEvent(
             @Param("userId") UUID userId,
-            @Param("eventId") UUID eventId
+            @Param("eventId") UUID eventId,
+            @Param("excludedStatus") WagerStatus excludedStatus
     );
+
+    default boolean existsByUserIdAndEventIdAndDeletedFalse(UUID userId, UUID eventId) {
+        return existsCurrentByUserAndEvent(userId, eventId, WagerStatus.CANCELED);
+    }
 
     List<WagerEntity> findByUserIdAndEventIdAndStatusAndDeletedFalseOrderByUpdatedAtDesc(
             UUID userId, UUID eventId, WagerStatus status, Pageable pageable);
