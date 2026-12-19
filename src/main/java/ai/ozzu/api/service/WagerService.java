@@ -12,7 +12,6 @@ import ai.ozzu.api.generated.model.WagerEnteredEventLounge;
 import ai.ozzu.api.persistence.entity.ConceptTermEntity;
 import ai.ozzu.api.persistence.entity.DomainEntity;
 import ai.ozzu.api.persistence.entity.EventEntity;
-import ai.ozzu.api.persistence.entity.LoungeEntryEntity;
 import ai.ozzu.api.persistence.entity.PlayerEntity;
 import ai.ozzu.api.persistence.entity.ScopedReferentEntity;
 import ai.ozzu.api.persistence.entity.TeamEntity;
@@ -22,14 +21,12 @@ import ai.ozzu.api.persistence.entity.WagerCardEntity;
 import ai.ozzu.api.persistence.entity.WagerCardTypeBindingEntity;
 import ai.ozzu.api.persistence.entity.WagerCardTypeEntity;
 import ai.ozzu.api.persistence.entity.WagerEntity;
-import ai.ozzu.api.persistence.entity.WagerInLoungeEntity;
 import ai.ozzu.api.persistence.enums.EventStatus;
 import ai.ozzu.api.persistence.enums.TokenTxnType;
 import ai.ozzu.api.persistence.enums.WagerStatus;
 import ai.ozzu.api.persistence.repo.ConceptTermRepository;
 import ai.ozzu.api.persistence.repo.DomainRepository;
 import ai.ozzu.api.persistence.repo.EventRepository;
-import ai.ozzu.api.persistence.repo.LoungeEntryRepository;
 import ai.ozzu.api.persistence.repo.PlayerRepository;
 import ai.ozzu.api.persistence.repo.ScopedReferentRepository;
 import ai.ozzu.api.persistence.repo.TeamRepository;
@@ -92,11 +89,11 @@ public class WagerService {
     private final DomainRepository domainRepo;
     private final TokenLedgerService tokenLedgerService;
     private final WagerEditAuditService wagerEditAuditService;
+    private final WagerPlacementService wagerPlacementService;
 
     private final TokenLedgerRepository tokenLedgerRepository;
     private final ObjectMapper objectMapper;
     private final WagerInLoungeRepository wagerInLoungeRepo;
-    private final LoungeEntryRepository loungeEntryRepository;
 
     private final UserNotificationService userNotificationService;
 
@@ -115,9 +112,9 @@ public class WagerService {
             DomainRepository domainRepo,
             TokenLedgerService tokenLedgerService,
             WagerEditAuditService wagerEditAuditService,
+            WagerPlacementService wagerPlacementService,
             ObjectMapper objectMapper,
             WagerInLoungeRepository wagerInLoungeRepo,
-            LoungeEntryRepository loungeEntryRepository,
             UserNotificationService userNotificationService,
             TokenLedgerRepository tokenLedgerRepository
     ) {
@@ -135,9 +132,9 @@ public class WagerService {
         this.domainRepo = domainRepo;
         this.tokenLedgerService = tokenLedgerService;
         this.wagerEditAuditService = wagerEditAuditService;
+        this.wagerPlacementService = wagerPlacementService;
         this.objectMapper = objectMapper;
         this.wagerInLoungeRepo = wagerInLoungeRepo;
-        this.loungeEntryRepository = loungeEntryRepository;
         this.userNotificationService = userNotificationService;
         this.tokenLedgerRepository = tokenLedgerRepository;
     }
@@ -254,11 +251,11 @@ public class WagerService {
             wager.setEventId(eventId);
             wager.setDomainId(domainId);
             wager.setUserId(userId);
+            wager.setStatus(WagerStatus.CREATED);
         }
 
         wager.setName(req.getName());
         wager.setStakeTokens(stake);
-        wager.setStatus(WagerStatus.CREATED);
         wager.setCustomizationStatus(customizationStatus);
         Map<String, Object> properties = new HashMap<>(
                 req.getInternalProperties() != null ? req.getInternalProperties() : Map.of());
@@ -280,22 +277,9 @@ public class WagerService {
         createCardsAndBindings(domainId, eventId, wager, req);
 
         try {
+            wager.setStatus(wagerPlacementService.resolve(eventId, wager.getId(), userId));
             tokenLedgerService.reconcileStakeTo(userId, domainId, eventId, wager.getId(),
-                    CUSTOMIZATION_COMPLETE.equals(customizationStatus) ? stake : 0);
-            if (CUSTOMIZATION_COMPLETE.equals(customizationStatus)) {
-
-                WagerStatus oldStatus = wager.getStatus();
-
-                if (!WagerStatus.canTransition(oldStatus, WagerStatus.PLACED)) {
-                    throw new IllegalStateException(
-                            "Invalid transition " + oldStatus + " → " + WagerStatus.PLACED
-                    );
-                }
-
-                wager.setStatus(WagerStatus.PLACED);
-            } else {
-                wager.setStatus(WagerStatus.CREATED);
-            }
+                    WagerPlacementService.targetStake(wager));
 
             wager.setUpdatedAt(OffsetDateTime.now());
             wager = wagerRepo.saveAndFlush(wager);
@@ -306,7 +290,6 @@ public class WagerService {
             wagerEditAuditService.record(userId, wager, previousStatus, beforeSnapshot,
                     existingWager ? "wager_edited" : replacementOf != null ? "canceled_wager_replaced" : "wager_created",
                     replacementOf);
-            linkExistingLoungeEntriesToWager(wager);
             syncWagerNotification(userId, domainId, eventId, wager, event);
             log.info(
                     "wager.create.success domainId={} eventId={} wagerId={} userId={} stakeTokens={} customizationStatus={} status={}",
@@ -994,84 +977,6 @@ public class WagerService {
                 .collect(Collectors.groupingBy(WagerEnteredEventLounge::getWagerId));
     }
 
-    private void linkExistingLoungeEntriesToWager(WagerEntity wager) {
-        if (wager == null
-                || wager.getId() == null
-                || wager.getUserId() == null
-                || wager.getEventId() == null) {
-            return;
-        }
-
-        List<LoungeEntryEntity> loungeEntries =
-                loungeEntryRepository.findAllByUser_IdAndEventLounge_Event_Id(
-                        wager.getUserId(),
-                        wager.getEventId()
-                );
-
-        if (loungeEntries == null || loungeEntries.isEmpty()) {
-            log.info(
-                    "wager.loungeEntry.link.none wagerId={} eventId={} userId={}",
-                    wager.getId(),
-                    wager.getEventId(),
-                    wager.getUserId()
-            );
-            return;
-        }
-
-        for (LoungeEntryEntity loungeEntry : loungeEntries) {
-
-            if (loungeEntry.getLeftAt() != null) {
-                continue;
-            }
-
-            if (loungeEntry.getEventLounge() == null) {
-                continue;
-            }
-
-            UUID eventLoungeId = loungeEntry.getEventLounge().getId();
-
-            boolean alreadyLinked = wagerInLoungeRepo
-                    .findByEventLounge_IdAndWager_Id(
-                            eventLoungeId,
-                            wager.getId()
-                    )
-                    .isPresent();
-
-            if (alreadyLinked) {
-                log.info(
-                        "wager.loungeEntry.link.alreadyExists wagerId={} eventId={} userId={} eventLoungeId={}",
-                        wager.getId(),
-                        wager.getEventId(),
-                        wager.getUserId(),
-                        eventLoungeId
-                );
-                continue;
-            }
-
-            WagerInLoungeEntity wil = new WagerInLoungeEntity();
-            wil.setEventLounge(loungeEntry.getEventLounge());
-            wil.setWager(wager);
-            wil.setCreatedAt(
-                    loungeEntry.getJoinedAt() != null
-                            ? loungeEntry.getJoinedAt()
-                            : OffsetDateTime.now()
-            );
-
-            WagerInLoungeEntity saved = wagerInLoungeRepo.save(wil);
-
-            log.info(
-                    "wager.loungeEntry.linked wagerId={} eventId={} userId={} eventLoungeId={} wagerInLoungeId={}",
-                    wager.getId(),
-                    wager.getEventId(),
-                    wager.getUserId(),
-                    eventLoungeId,
-                    saved.getId()
-            );
-        }
-
-        wagerInLoungeRepo.flush();
-    }
-
     private Wager toApiModelWithCards(WagerEntity wagerEntity) {
         return toApiModelWithCards(wagerEntity, List.of());
     }
@@ -1568,7 +1473,9 @@ public class WagerService {
     }
 
     private void refundOutstandingStake(WagerEntity wager) {
-        if (wager.getStatus() == WagerStatus.PLACED) {
+        // Legacy unregistered wagers may still have a stake debit.
+        if (wager.getStatus() == WagerStatus.CREATED
+                || wager.getStatus() == WagerStatus.PLACED) {
             tokenLedgerService.reconcileStakeTo(wager.getUserId(), wager.getDomainId(),
                     wager.getEventId(), wager.getId(), 0);
         }

@@ -35,15 +35,24 @@ public class WagerLoungeSyncService {
     private final WagerRepository wagerRepository;
     private final EventRepository eventRepository;
     private final JdbcTemplate jdbc;
+    private final TokenLedgerService ledger;
+    private final WagerPlacementService wagerPlacementService;
+    private final WagerEditAuditService wagerEditAuditService;
 
     public WagerLoungeSyncService(
             WagerRepository wagerRepository,
             EventRepository eventRepository,
-            JdbcTemplate jdbc
+            JdbcTemplate jdbc,
+            TokenLedgerService ledger,
+            WagerPlacementService wagerPlacementService,
+            WagerEditAuditService wagerEditAuditService
     ) {
         this.wagerRepository = wagerRepository;
         this.eventRepository = eventRepository;
         this.jdbc = jdbc;
+        this.ledger = ledger;
+        this.wagerPlacementService = wagerPlacementService;
+        this.wagerEditAuditService = wagerEditAuditService;
     }
 
     @Transactional
@@ -106,6 +115,8 @@ public class WagerLoungeSyncService {
                 && wager.getStatus() != WagerStatus.PLACED) {
             throw error(HttpStatus.CONFLICT, "Wager status does not allow lounge changes");
         }
+
+        WagerStatus previousStatus = wager.getStatus();
 
         // Validate all requested lounges before making any changes.
         for (UUID eventLoungeId : requested) {
@@ -227,6 +238,18 @@ public class WagerLoungeSyncService {
                     ON CONFLICT (event_lounge_id, wager_event_id, wager_id)
                     DO NOTHING
                     """, eventLoungeId, wager.getEventId(), wager.getId());
+        }
+        WagerStatus nextStatus = wagerPlacementService.resolve(
+                wager.getEventId(), wager.getId(), userId);
+        if (previousStatus != nextStatus) {
+            String beforeSnapshot = wagerEditAuditService.snapshot(wager.getEventId(), wagerId);
+            wager.setStatus(nextStatus);
+            wager.setUpdatedAt(java.time.OffsetDateTime.now());
+            wagerRepository.saveAndFlush(wager);
+            ledger.reconcileStakeTo(userId, wager.getDomainId(), wager.getEventId(), wagerId,
+                    WagerPlacementService.targetStake(wager));
+            wagerEditAuditService.record(userId, wager, previousStatus, beforeSnapshot,
+                    "lounge_registration_changed", null);
         }
     }
 

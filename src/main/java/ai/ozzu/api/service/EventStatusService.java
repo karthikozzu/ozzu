@@ -142,8 +142,10 @@ public class EventStatusService {
                     )
             );
 
-            // CREATED drafts were not debited. Refund only placed wagers.
-            if (oldStatus == WagerStatus.PLACED && wager.getStakeTokens() > 0) {
+            // Only completed, registered wagers have a stake debit.
+            if (oldStatus == WagerStatus.PLACED
+                    && "COMPLETE".equals(wager.getCustomizationStatus())
+                    && wager.getStakeTokens() > 0) {
                 tokenLedgerService.creditRefundOnce(
                         wager.getUserId(),
                         wager.getDomainId(),

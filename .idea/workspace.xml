@@ -6,7 +6,9 @@
   <component name="ChangeListManager">
     <list default="true" id="7e4d98bc-5cdc-4c99-8099-a19e10a9930c" name="Changes" comment="">
       <change beforePath="$PROJECT_DIR$/.idea/workspace.xml" beforeDir="false" afterPath="$PROJECT_DIR$/.idea/workspace.xml" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/src/main/java/ai/ozzu/api/persistence/repo/WagerRepository.java" beforeDir="false" afterPath="$PROJECT_DIR$/src/main/java/ai/ozzu/api/persistence/repo/WagerRepository.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/main/java/ai/ozzu/api/service/EventStatusService.java" beforeDir="false" afterPath="$PROJECT_DIR$/src/main/java/ai/ozzu/api/service/EventStatusService.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/main/java/ai/ozzu/api/service/WagerLoungeSyncService.java" beforeDir="false" afterPath="$PROJECT_DIR$/src/main/java/ai/ozzu/api/service/WagerLoungeSyncService.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/main/java/ai/ozzu/api/service/WagerService.java" beforeDir="false" afterPath="$PROJECT_DIR$/src/main/java/ai/ozzu/api/service/WagerService.java" afterDir="false" />
     </list>
     <option name="SHOW_DIALOG" value="false" />
     <option name="HIGHLIGHT_CONFLICTS" value="true" />
@@ -25,18 +27,18 @@
   <component name="Git.Settings">
     <option name="RECENT_GIT_ROOT_PATH" value="$PROJECT_DIR$" />
   </component>
-  <component name="GitHubPullRequestSearchHistory"><![CDATA[{
-  "lastFilter": {
-    "state": "OPEN",
-    "assignee": "karthikozzu"
+  <component name="GitHubPullRequestSearchHistory">{
+  &quot;lastFilter&quot;: {
+    &quot;state&quot;: &quot;OPEN&quot;,
+    &quot;assignee&quot;: &quot;karthikozzu&quot;
   }
-}]]></component>
-  <component name="GithubPullRequestsUISettings"><![CDATA[{
-  "selectedUrlAndAccountId": {
-    "url": "git@github.com:karthikozzu/ozzu.git",
-    "accountId": "859e4f0f-0379-4518-a8e6-7c05a22111ec"
+}</component>
+  <component name="GithubPullRequestsUISettings">{
+  &quot;selectedUrlAndAccountId&quot;: {
+    &quot;url&quot;: &quot;git@github.com:karthikozzu/ozzu.git&quot;,
+    &quot;accountId&quot;: &quot;859e4f0f-0379-4518-a8e6-7c05a22111ec&quot;
   }
-}]]></component>
+}</component>
   <component name="JpbToolWindowState">
     <option name="isToolWindowVisible" value="false" />
   </component>
@@ -48,23 +50,23 @@
   </component>
   <component name="NextEditCompletionFeaturesState">
     <decayedCancelled>
-      <entry key="MS100" value="1.700015426271516" />
-      <entry key="MS500" value="3.665081230804998" />
-      <entry key="S2" value="4.600056955498289" />
-      <entry key="S5" value="4.9384127380835725" />
-      <entry key="S10" value="5.708395439776472" />
-      <entry key="S30" value="16.452488713610975" />
-      <entry key="S60" value="40.02744417723724" />
-      <entry key="M2" value="71.00300511847475" />
-      <entry key="M5" value="105.90874687129113" />
-      <entry key="M10" value="122.57918893455619" />
-      <entry key="M15" value="128.92004370750595" />
-      <entry key="M30" value="135.71299006146975" />
-      <entry key="H1" value="139.2919397792813" />
-      <entry key="H2" value="141.12946522682088" />
-      <entry key="H4" value="142.06055967314154" />
-      <entry key="D1" value="144.6943598436632" />
-      <entry key="W1" value="220.79018841006706" />
+      <entry key="MS100" value="1.0641602035798672" />
+      <entry key="MS500" value="1.8154276257303528" />
+      <entry key="S2" value="2.5707046372130327" />
+      <entry key="S5" value="2.8131388035121545" />
+      <entry key="S10" value="2.9050153884099803" />
+      <entry key="S30" value="3.073433947305799" />
+      <entry key="S60" value="3.309344482017404" />
+      <entry key="M2" value="3.562530276405745" />
+      <entry key="M5" value="3.7958335405546673" />
+      <entry key="M10" value="3.9889644474689128" />
+      <entry key="M15" value="5.027606458147185" />
+      <entry key="M30" value="16.50298756863817" />
+      <entry key="H1" value="46.32288502238863" />
+      <entry key="H2" value="81.80115553236665" />
+      <entry key="H4" value="109.47865054525448" />
+      <entry key="D1" value="141.68951325603732" />
+      <entry key="W1" value="223.23062679743722" />
     </decayedCancelled>
     <decayedSelected>
       <entry key="MS100" value="0.0" />
@@ -78,31 +80,31 @@
       <entry key="M5" value="0.0" />
       <entry key="M10" value="0.0" />
       <entry key="M15" value="0.0" />
-      <entry key="M30" value="6.969848079231677E-225" />
-      <entry key="H1" value="1.1736342573823574E-112" />
-      <entry key="H2" value="1.5297697527375227E-56" />
-      <entry key="H4" value="1.748492483320014E-28" />
-      <entry key="D1" value="4.227231926273527E-5" />
-      <entry key="W1" value="1.4373227847553776" />
+      <entry key="M30" value="6.440320687747864E-226" />
+      <entry key="H1" value="3.567589427733332E-113" />
+      <entry key="H2" value="8.434262527795892E-57" />
+      <entry key="H4" value="1.2982977136212986E-28" />
+      <entry key="D1" value="4.022609081511007E-5" />
+      <entry key="W1" value="1.427170924356162" />
     </decayedSelected>
     <decayedShown>
-      <entry key="MS100" value="1.6085657685361456" />
-      <entry key="MS500" value="3.630609455459748" />
-      <entry key="S2" value="4.589467678696219" />
-      <entry key="S5" value="4.9338893115546005" />
-      <entry key="S10" value="5.705807311117835" />
-      <entry key="S30" value="16.45021141839387" />
-      <entry key="S60" value="40.02474375724047" />
-      <entry key="M2" value="71.0006030680294" />
-      <entry key="M5" value="105.90729821574737" />
-      <entry key="M10" value="122.57834591252646" />
-      <entry key="M15" value="128.91945137841793" />
-      <entry key="M30" value="135.7126775978015" />
-      <entry key="H1" value="139.2917792415453" />
-      <entry key="H2" value="141.12938385098727" />
-      <entry key="H4" value="142.06051870456704" />
-      <entry key="D1" value="144.69439437258274" />
-      <entry key="W1" value="222.22749904305715" />
+      <entry key="MS100" value="1.0133372492561417" />
+      <entry key="MS500" value="1.7967770781938988" />
+      <entry key="S2" value="2.5639326761369055" />
+      <entry key="S5" value="2.8101591475034184" />
+      <entry key="S10" value="2.9034742310716153" />
+      <entry key="S30" value="3.072889009487876" />
+      <entry key="S60" value="3.309050199229312" />
+      <entry key="M2" value="3.5623714323311293" />
+      <entry key="M5" value="3.795765690068675" />
+      <entry key="M10" value="3.9889289656899103" />
+      <entry key="M15" value="5.027577976361419" />
+      <entry key="M30" value="16.50294687340621" />
+      <entry key="H1" value="46.32283028264194" />
+      <entry key="H2" value="81.8011076893431" />
+      <entry key="H4" value="109.47861863473304" />
+      <entry key="D1" value="141.6895458649065" />
+      <entry key="W1" value="224.6577856203291" />
     </decayedShown>
   </component>
   <component name="ProjectColorInfo">{
@@ -113,41 +115,41 @@
     <option name="hideEmptyMiddlePackages" value="true" />
     <option name="showLibraryContents" value="true" />
   </component>
-  <component name="PropertiesComponent"><![CDATA[{
-  "keyToString": {
-    "Docker.Dockerfile.executor": "Run",
-    "Maven. [org.apache.maven.plugins:maven-archetype-plugin:RELEASE:generate].executor": "Run",
-    "Remote JVM Debug.Debug.executor": "Debug",
-    "Remote JVM Debug.Unnamed.executor": "Debug",
-    "RunOnceActivity.OpenProjectViewOnStart": "true",
-    "RunOnceActivity.ShowReadmeOnStart": "true",
-    "RunOnceActivity.git.unshallow": "true",
-    "RunOnceActivity.typescript.service.memoryLimit.init": "true",
-    "SHARE_PROJECT_CONFIGURATION_FILES": "true",
-    "Spring Boot.Application.executor": "Run",
-    "git-widget-placeholder": "main",
-    "kotlin-language-version-configured": "true",
-    "last_opened_file_path": "/Users/karthik/IdeaProjects/ozzu/src/main/java/ai/ozzu/api/service",
-    "node.js.detected.package.eslint": "true",
-    "node.js.detected.package.tslint": "true",
-    "node.js.selected.package.eslint": "(autodetect)",
-    "node.js.selected.package.tslint": "(autodetect)",
-    "nodejs_package_manager_path": "npm",
-    "project.structure.last.edited": "Project",
-    "project.structure.proportion": "0.15",
-    "project.structure.side.proportion": "0.29655173",
-    "settings.editor.selected.configurable": "preferences.pluginManager",
-    "vue.rearranger.settings.migration": "true"
+  <component name="PropertiesComponent">{
+  &quot;keyToString&quot;: {
+    &quot;Docker.Dockerfile.executor&quot;: &quot;Run&quot;,
+    &quot;Maven. [org.apache.maven.plugins:maven-archetype-plugin:RELEASE:generate].executor&quot;: &quot;Run&quot;,
+    &quot;Remote JVM Debug.Debug.executor&quot;: &quot;Debug&quot;,
+    &quot;Remote JVM Debug.Unnamed.executor&quot;: &quot;Debug&quot;,
+    &quot;RunOnceActivity.OpenProjectViewOnStart&quot;: &quot;true&quot;,
+    &quot;RunOnceActivity.ShowReadmeOnStart&quot;: &quot;true&quot;,
+    &quot;RunOnceActivity.git.unshallow&quot;: &quot;true&quot;,
+    &quot;RunOnceActivity.typescript.service.memoryLimit.init&quot;: &quot;true&quot;,
+    &quot;SHARE_PROJECT_CONFIGURATION_FILES&quot;: &quot;true&quot;,
+    &quot;Spring Boot.Application.executor&quot;: &quot;Run&quot;,
+    &quot;git-widget-placeholder&quot;: &quot;main&quot;,
+    &quot;kotlin-language-version-configured&quot;: &quot;true&quot;,
+    &quot;last_opened_file_path&quot;: &quot;/Users/karthik/IdeaProjects/ozzu/src/main/java/ai/ozzu/api/service&quot;,
+    &quot;node.js.detected.package.eslint&quot;: &quot;true&quot;,
+    &quot;node.js.detected.package.tslint&quot;: &quot;true&quot;,
+    &quot;node.js.selected.package.eslint&quot;: &quot;(autodetect)&quot;,
+    &quot;node.js.selected.package.tslint&quot;: &quot;(autodetect)&quot;,
+    &quot;nodejs_package_manager_path&quot;: &quot;npm&quot;,
+    &quot;project.structure.last.edited&quot;: &quot;Project&quot;,
+    &quot;project.structure.proportion&quot;: &quot;0.15&quot;,
+    &quot;project.structure.side.proportion&quot;: &quot;0.29655173&quot;,
+    &quot;settings.editor.selected.configurable&quot;: &quot;preferences.pluginManager&quot;,
+    &quot;vue.rearranger.settings.migration&quot;: &quot;true&quot;
   },
-  "keyToStringList": {
-    "DatabaseDriversLRU": [
-      "postgresql"
+  &quot;keyToStringList&quot;: {
+    &quot;DatabaseDriversLRU&quot;: [
+      &quot;postgresql&quot;
     ],
-    "com.intellij.ide.scratch.LRUPopupBuilder$1/": [
-      "PostgreSQL"
+    &quot;com.intellij.ide.scratch.LRUPopupBuilder$1/&quot;: [
+      &quot;PostgreSQL&quot;
     ]
   }
-}]]></component>
+}</component>
   <component name="RecentsManager">
     <key name="CreateClassDialog.RecentsKey">
       <recent name="ai.ozzu.api.service" />
@@ -338,6 +340,11 @@
           <url>file://$PROJECT_DIR$/src/main/java/ai/ozzu/api/controller/WagersController.java</url>
           <line>37</line>
           <option name="timeStamp" value="40" />
+        </line-breakpoint>
+        <line-breakpoint enabled="true" type="java-line">
+          <url>file://$PROJECT_DIR$/src/main/java/ai/ozzu/api/service/WagerService.java</url>
+          <line>240</line>
+          <option name="timeStamp" value="43" />
         </line-breakpoint>
         <line-breakpoint enabled="true" type="java-method">
           <url>file://$PROJECT_DIR$/src/main/java/ai/ozzu/api/persistence/repo/TokenLedgerRepository.java</url>
